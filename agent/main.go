@@ -127,10 +127,37 @@ func loadState(path string) (State, error) {
 	return state, nil
 }
 
-func saveState(path string, state State) error {
+func saveState(path string, state State) (err error) {
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Clean(path), encoded, 0o600)
+	cleanPath := filepath.Clean(path)
+	temp, err := os.CreateTemp(filepath.Dir(cleanPath), ".rmm-agent-state-*")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer func() {
+		_ = temp.Close()
+		if err != nil {
+			_ = os.Remove(tempPath)
+		}
+	}()
+	if err = temp.Chmod(0o600); err != nil {
+		return err
+	}
+	if _, err = temp.Write(encoded); err != nil {
+		return err
+	}
+	if err = temp.Sync(); err != nil {
+		return err
+	}
+	if err = temp.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(tempPath, cleanPath); err != nil {
+		return err
+	}
+	return nil
 }

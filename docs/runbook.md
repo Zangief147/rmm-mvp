@@ -101,8 +101,8 @@ MOCK_MODE=true \
 go run .
 ```
 
-O estado local é gravado em `rmm-agent.state.json` com permissões `0600`.
+O estado local é gravado de forma atômica em `rmm-agent.state.json` com permissões `0600`.
 
 ## Produção
 
-Aplique `db/audit_immutable.sql` e siga `docs/limitations.md` antes de exponer qualquer endpoint.
+As migrations são versionadas e aplicadas na inicialização. A trigger de auditoria imutável é aplicada por padrão; use `AUDIT_IMMUTABLE=false` somente em testes. Siga `docs/limitations.md` antes de expor qualquer endpoint.
