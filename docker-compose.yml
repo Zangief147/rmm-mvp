@@ -1,0 +1,81 @@
+name: rmm-mvp
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: rmm
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rmm"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/rmm
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      SCHEMA_PATH: /app/db/schema.sql
+      AUDIT_IMMUTABLE: "true"
+      AUDIT_IMMUTABLE_PATH: /app/db/audit_immutable.sql
+      HOST: 0.0.0.0
+      PORT: 3001
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      BOOTSTRAP_TENANT_NAME: ${BOOTSTRAP_TENANT_NAME:-Default Tenant}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD is required}
+      BOOTSTRAP_ENROLLMENT_TOKEN: ${BOOTSTRAP_ENROLLMENT_TOKEN:?BOOTSTRAP_ENROLLMENT_TOKEN is required}
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:3001/v1}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    environment:
+      CONTROL_PLANE_URL: http://api:3001
+      ENROLLMENT_TOKEN: ${BOOTSTRAP_ENROLLMENT_TOKEN:?BOOTSTRAP_ENROLLMENT_TOKEN is required}
+      DEVICE_STATE_FILE: /data/rmm-agent.state.json
+      MOCK_MODE: "true"
+      POLL_INTERVAL: 2s
+      HEARTBEAT_INTERVAL: 30s
+    volumes:
+      - agent-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  agent-data:

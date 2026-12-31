@@ -1,0 +1,17 @@
+{
+  "name": "rmm-mvp",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @rmm/api",
+    "build": "npm run build -w @rmm/api && npm run build -w @rmm/web",
+    "test": "npm test -w @rmm/api && cd agent && go test ./...",
+    "typecheck": "npm run typecheck -w @rmm/api && npm run typecheck -w @rmm/web"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
