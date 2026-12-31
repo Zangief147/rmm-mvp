@@ -24,6 +24,8 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/rmm
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       SCHEMA_PATH: /app/db/schema.sql
+      AUDIT_IMMUTABLE: "true"
+      AUDIT_IMMUTABLE_PATH: /app/db/audit_immutable.sql
       HOST: 0.0.0.0
       PORT: 3001
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}

@@ -13,9 +13,12 @@ Base local: `http://localhost:3001/v1`.
 | Metodo | Caminho | Autenticacao |
 | --- | --- | --- |
 | POST | `/enrollment-tokens` | admin |
+| POST | `/enrollment-tokens/:id/revoke` | admin |
 | POST | `/enroll` | enrollment token |
 | POST | `/auth/login` | publica |
 | GET | `/me` | usuario |
+| GET | `/users` | admin |
+| POST | `/users` | admin |
 | GET | `/devices` | usuario |
 | POST | `/devices/:id/revoke` | admin |
 | POST | `/devices/:id/rotate-secret` | admin |
@@ -29,6 +32,12 @@ Base local: `http://localhost:3001/v1`.
 | POST | `/agent/heartbeat` | dispositivo |
 | GET | `/agent/jobs` | dispositivo |
 | POST | `/agent/jobs/:id/result` | dispositivo |
+
+## Lifecycle e migrations
+
+- Revogar um dispositivo cancela jobs `queued` e `pending_approval`; jobs `running` exigem tratamento manual.
+- Users são criados pelo admin com role `admin`, `operator` ou `viewer`; emails duplicados retornam `409`.
+- Migrations são versionadas em `schema_migrations` e aplicadas na inicialização. A trigger de auditoria imutável é aplicada por padrão; `AUDIT_IMMUTABLE=false` desativa para testes.
 
 ## Job
 

@@ -8,6 +8,7 @@ import { deviceRoutes } from "./routes/devices.js";
 import { enrollmentRoutes } from "./routes/enrollment.js";
 import { jobRoutes } from "./routes/jobs.js";
 import { monitoringRoutes } from "./routes/monitoring.js";
+import { userRoutes } from "./routes/users.js";
 
 export interface AppOptions {
   pool: Pool;
@@ -37,18 +38,18 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(jobRoutes, { prefix: "/v1", ...deps });
   await app.register(agentRoutes, { prefix: "/v1", ...deps });
   await app.register(monitoringRoutes, { prefix: "/v1", ...deps });
+  await app.register(userRoutes, { prefix: "/v1", ...deps });
 
   app.get("/health", async () => ({ status: "ok" }));
-  app.setErrorHandler((error: FastifyError, _request, reply) => {
+  app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error.validation) {
       return reply.code(400).send({ error: "validation_failed", details: error.validation });
     }
-    requestLog(error);
+    app.log.error(
+      { err: error, req: { method: request.method, url: request.url } },
+      "request failed",
+    );
     return reply.code(500).send({ error: "internal_error" });
   });
   return app;
-}
-
-function requestLog(error: Error): void {
-  if (process.env.NODE_ENV !== "test") console.error(error);
 }

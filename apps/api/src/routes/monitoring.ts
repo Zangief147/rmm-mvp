@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { requireUser } from "../auth.js";
+import { audit } from "../audit.js";
 import { evaluateAlerts } from "../alerts.js";
 import { randomId } from "../security.js";
 import type { RouteDeps } from "./deps.js";
@@ -7,6 +8,7 @@ import type { RouteDeps } from "./deps.js";
 export const monitoringRoutes: FastifyPluginAsync<RouteDeps> = async (app, { pool, jwtSecret }) => {
   app.get("/overview", { preHandler: requireUser(pool, jwtSecret) }, async (request) => {
     const tenantId = request.user!.tenant_id;
+    await evaluateAlerts(pool, tenantId);
     const [devices, jobs, alerts] = await Promise.all([
       pool.query("SELECT count(*)::int AS count, count(*) FILTER (WHERE status = 'online')::int AS online FROM devices WHERE tenant_id = $1", [tenantId]),
       pool.query("SELECT count(*)::int AS count, count(*) FILTER (WHERE status IN ('queued', 'running'))::int AS active FROM jobs WHERE tenant_id = $1", [tenantId]),
@@ -81,6 +83,13 @@ export const monitoringRoutes: FastifyPluginAsync<RouteDeps> = async (app, { poo
           body.enabled ?? true,
         ],
       );
+      await audit(pool, {
+        tenantId: request.user!.tenant_id,
+        actorType: "user",
+        actorId: request.user!.id,
+        action: "alert_rule.upserted",
+        details: { rule_id: result.rows[0].id, metric: body.metric },
+      });
       return result.rows[0];
     },
   );

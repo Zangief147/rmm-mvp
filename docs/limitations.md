@@ -8,7 +8,7 @@
 - Credenciais de dispositivo são opacas e rotacionáveis, mas o estado local do agente fica em arquivo.
 - Jobs em execução podem ficar `running` se o agente crashar; não há recovery lease no MVP.
 - Alertas são avaliados no heartbeat e na leitura; não há worker dedicado.
-- A imutabilidade do banco exige aplicar `db/audit_immutable.sql`.
+- A imutabilidade do banco é aplicada automaticamente na inicialização; a migration também está disponível em `db/audit_immutable.sql`.
 - Não há gestão real de patches, assinatura de binários ou sandbox de processos.
 
 ## Caminho para produção

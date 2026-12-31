@@ -16,6 +16,7 @@ async function context(): Promise<{ app: Awaited<ReturnType<typeof buildApp>>; p
   const { Pool: MemoryPool } = memory.adapters.createPg();
   const pool = new MemoryPool() as unknown as Pool;
   await migrate(pool);
+  await migrate(pool);
   await bootstrap(pool, {
     tenantName: "Test Tenant",
     adminEmail: "admin@example.com",
@@ -118,7 +119,7 @@ describe("control plane", () => {
   });
 
   it("requires approval for high impact jobs and enforces RBAC", async () => {
-    const { app, pool } = await context();
+    const { app } = await context();
     const adminToken = await login(app);
     const device = await enroll(app);
     const created = await app.inject({
@@ -137,11 +138,20 @@ describe("control plane", () => {
     });
     expect(approved.statusCode).toBe(200);
 
-    const tenant = await pool.query<{ id: string }>("SELECT id FROM tenants LIMIT 1");
-    await pool.query(
-      "INSERT INTO users (id, tenant_id, email, password_hash, role) VALUES ($1, $2, $3, $4, 'viewer')",
-      [randomId(), tenant.rows[0].id, "viewer@example.com", await hashPassword("viewer-password-123")],
-    );
+    const createdViewer = await app.inject({
+      method: "POST",
+      url: "/v1/users",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { email: "viewer@example.com", password: "viewer-password-123", role: "viewer" },
+    });
+    expect(createdViewer.statusCode).toBe(201);
+    const duplicateViewer = await app.inject({
+      method: "POST",
+      url: "/v1/users",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { email: "viewer@example.com", password: "viewer-password-123", role: "viewer" },
+    });
+    expect(duplicateViewer.statusCode).toBe(409);
     const viewerToken = await login(app, "viewer@example.com", "viewer-password-123");
     const forbidden = await app.inject({
       method: "POST",
@@ -169,5 +179,70 @@ describe("control plane", () => {
       payload: { operation: "disk.check" },
     });
     expect(response.statusCode).toBe(404);
+  });
+
+  it("revokes enrollment tokens", async () => {
+    const { app } = await context();
+    const token = await login(app);
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/enrollment-tokens",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { label: "temporary" },
+    });
+    expect(created.statusCode).toBe(201);
+    const { id, token: enrollmentToken } = created.json();
+
+    const revoked = await app.inject({
+      method: "POST",
+      url: `/v1/enrollment-tokens/${id}/revoke`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(revoked.statusCode).toBe(200);
+    const enrollment = await app.inject({
+      method: "POST",
+      url: "/v1/enroll",
+      payload: {
+        token: enrollmentToken,
+        hostname: "revoked-host",
+        os: "linux",
+        os_version: "1",
+        arch: "amd64",
+      },
+    });
+    expect(enrollment.statusCode).toBe(401);
+  });
+
+  it("rejects queued jobs when a device is revoked", async () => {
+    const { app } = await context();
+    const token = await login(app);
+    const device = await enroll(app);
+    const created = await app.inject({
+      method: "POST",
+      url: `/v1/devices/${device.device_id}/jobs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { operation: "disk.check" },
+    });
+    expect(created.json().status).toBe("queued");
+
+    const revoked = await app.inject({
+      method: "POST",
+      url: `/v1/devices/${device.device_id}/revoke`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(revoked.statusCode).toBe(200);
+    expect(revoked.json().cancelled_jobs).toBe(1);
+    const jobs = await app.inject({
+      method: "GET",
+      url: "/v1/jobs?status=rejected",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(jobs.json()[0].status).toBe("rejected");
+    const poll = await app.inject({
+      method: "GET",
+      url: "/v1/agent/jobs",
+      headers: { authorization: `Bearer ${device.device_secret}` },
+    });
+    expect(poll.statusCode).toBe(401);
   });
 });

@@ -40,6 +40,38 @@ export const enrollmentRoutes: FastifyPluginAsync<RouteDeps> = async (app, { poo
   );
 
   app.post(
+    "/enrollment-tokens/:id/revoke",
+    {
+      preHandler: requireUser(pool, jwtSecret, ["admin"]),
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          additionalProperties: false,
+          properties: { id: { type: "string", minLength: 1, maxLength: 128 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const result = await pool.query(
+        `UPDATE enrollment_tokens SET revoked_at = now()
+         WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL RETURNING id`,
+        [id, request.user!.tenant_id],
+      );
+      if (!result.rows[0]) return reply.code(404).send({ error: "enrollment_token_not_found" });
+      await audit(pool, {
+        tenantId: request.user!.tenant_id,
+        actorType: "user",
+        actorId: request.user!.id,
+        action: "enrollment_token.revoked",
+        details: { token_id: id },
+      });
+      return { ok: true };
+    },
+  );
+
+  app.post(
     "/enroll",
     {
       schema: {

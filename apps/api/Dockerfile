@@ -13,6 +13,7 @@ RUN npm run build -w @rmm/api
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production \
     SCHEMA_PATH=/app/db/schema.sql \
+    AUDIT_IMMUTABLE_PATH=/app/db/audit_immutable.sql \
     HOST=0.0.0.0 \
     PORT=3001
 WORKDIR /app

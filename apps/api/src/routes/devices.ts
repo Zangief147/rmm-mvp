@@ -43,14 +43,20 @@ export const deviceRoutes: FastifyPluginAsync<RouteDeps> = async (app, { pool, j
         [id, request.user!.tenant_id],
       );
       if (!result.rows[0]) return reply.code(404).send({ error: "device_not_found" });
+      const cancelled = await pool.query(
+        `UPDATE jobs SET status = 'rejected', finished_at = now(), updated_at = now()
+         WHERE device_id = $1 AND tenant_id = $2 AND status IN ('queued', 'pending_approval')`,
+        [id, request.user!.tenant_id],
+      );
       await audit(pool, {
         tenantId: request.user!.tenant_id,
         actorType: "user",
         actorId: request.user!.id,
         action: "device.revoked",
         deviceId: id,
+        details: { cancelled_jobs: cancelled.rowCount ?? 0 },
       });
-      return { ok: true };
+      return { ok: true, cancelled_jobs: cancelled.rowCount ?? 0 };
     },
   );
 

@@ -5,7 +5,7 @@ config({ path: resolve(process.cwd(), "../../.env") });
 config();
 import pg from "pg";
 import { buildApp } from "./app.js";
-import { migrate } from "./db.js";
+import { migrate, migrateAuditImmutable } from "./db.js";
 import { bootstrap } from "./bootstrap.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -16,6 +16,7 @@ if (!databaseUrl || !jwtSecret) {
 
 const pool = new pg.Pool({ connectionString: databaseUrl });
 await migrate(pool);
+if (process.env.AUDIT_IMMUTABLE !== "false") await migrateAuditImmutable(pool);
 await bootstrap(pool, {
   tenantName: process.env.BOOTSTRAP_TENANT_NAME,
   adminEmail: process.env.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase(),
